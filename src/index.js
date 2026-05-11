@@ -3,7 +3,7 @@ const cors = require('cors');
 require('dotenv').config();
 const { normalizePublicationNumber } = require('./utils/normalizer');
 const { getFamily, getClaims } = require('./services/epo-service');
-const { saveClaims } = require('./controllers/storage-controller');
+const { saveClaims, getSavedClaims, getClaimContent } = require('./controllers/storage-controller');
 
 const app = express();
 app.use(cors());
@@ -44,6 +44,26 @@ app.post('/api/distill', async (req, res) => {
   }
 
   res.json({ results });
+});
+
+app.get('/api/claims/:inputId', async (req, res) => {
+  console.log(`GET /api/claims/${req.params.inputId}`);
+  try {
+    const claims = await getSavedClaims(req.params.inputId);
+    res.json(claims);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/claims/:inputId/:memberId', async (req, res) => {
+  console.log(`GET /api/claims/${req.params.inputId}/${req.params.memberId}`);
+  try {
+    const content = await getClaimContent(req.params.inputId, req.params.memberId);
+    res.send(content);
+  } catch (error) {
+    res.status(404).json({ error: error.message });
+  }
 });
 
 app.listen(PORT, () => {
