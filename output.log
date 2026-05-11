@@ -1,0 +1,7 @@
+◇ injected env (3) from .env // tip: ⌘ enable debugging { debug: true }
+◇ injected env (0) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+Server running on port 3002
+GET /api/family/WO2020227475A1
+Fetching family for: WO.2020227475.A1
+Raw response keys: [ 'ops:world-patent-data' ]
+Processing 18 members
