@@ -4,6 +4,7 @@ require('dotenv').config();
 const { normalizePublicationNumber } = require('./utils/normalizer');
 const { getFamily, getClaims } = require('./services/epo-service');
 const { saveClaims, getSavedClaims, getClaimContent } = require('./controllers/storage-controller');
+const { analyzeClaimDifferences, translateClaims } = require('./services/gemini-service');
 
 const app = express();
 app.use(cors());
@@ -63,6 +64,36 @@ app.get('/api/claims/:inputId/:memberId', async (req, res) => {
     res.send(content);
   } catch (error) {
     res.status(404).json({ error: error.message });
+  }
+});
+
+app.post('/api/ai/analyze', async (req, res) => {
+  console.log('POST /api/ai/analyze');
+  const { leftId, leftContent, rightId, rightContent } = req.body;
+  
+  if (!leftContent || !rightContent) {
+    return res.status(400).json({ error: 'Missing content for analysis' });
+  }
+
+  try {
+    const analysis = await analyzeClaimDifferences(leftId, leftContent, rightId, rightContent);
+    res.json({ analysis });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/ai/translate', async (req, res) => {
+  console.log('POST /api/ai/translate');
+  const { content, targetLang } = req.body;
+  
+  if (!content) return res.status(400).json({ error: 'Missing content' });
+
+  try {
+    const translation = await translateClaims(content, targetLang);
+    res.json({ translation });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
 });
 
