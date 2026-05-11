@@ -80,6 +80,39 @@ function App() {
     }
   };
 
+  const toggleCompareMember = (id) => {
+    setSelectedForCompare(prev => {
+      if (prev.includes(id)) return prev.filter(i => i !== id);
+      if (prev.length >= 2) return [prev[1], id];
+      return [...prev, id];
+    });
+  };
+
+  const handleCompare = async () => {
+    if (selectedForCompare.length !== 2) return;
+    
+    setLoading(true);
+    try {
+      const [leftId, rightId] = selectedForCompare;
+      const [leftRes, rightRes] = await Promise.all([
+        axios.get(`${API_BASE}/claims/${query}/${leftId}`),
+        axios.get(`${API_BASE}/claims/${query}/${rightId}`)
+      ]);
+      
+      setDiffData({
+        left: leftRes.data,
+        right: rightRes.data,
+        leftId,
+        rightId
+      });
+      setComparisonMode(true);
+    } catch (err) {
+      setError('Failed to fetch claims for comparison. Ensure they are distilled first.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="app-container">
       {/* Header */}
@@ -147,17 +180,28 @@ function App() {
               <h2 style={{ fontSize: '1.5rem', marginBottom: '0.25rem' }}>Patent Family Members</h2>
               <p style={{ color: 'var(--text-muted)' }}>Found {family.length} members. Select versions to distill into Markdown.</p>
             </div>
-            <button 
-              className="btn btn-primary" 
-              onClick={handleDistill}
-              disabled={selectedMembers.length === 0 || distilling}
-            >
-              {distilling ? (
-                <><Loader2 className="animate-spin" size={18} /> Distilling...</>
-              ) : (
-                <><Download size={18} /> Distill Selected ({selectedMembers.length})</>
+            <div style={{ display: 'flex', gap: '1rem' }}>
+              {selectedForCompare.length === 2 && (
+                <button 
+                  className="btn" 
+                  style={{ background: 'var(--accent)', color: 'white' }}
+                  onClick={handleCompare}
+                >
+                  <GitCompare size={18} /> Compare Versions
+                </button>
               )}
-            </button>
+              <button 
+                className="btn btn-primary" 
+                onClick={handleDistill}
+                disabled={selectedMembers.length === 0 || distilling}
+              >
+                {distilling ? (
+                  <><Loader2 className="animate-spin" size={18} /> Distilling...</>
+                ) : (
+                  <><Download size={18} /> Distill Selected ({selectedMembers.length})</>
+                )}
+              </button>
+            </div>
           </div>
 
           <div className="grid-cols-3">
@@ -179,10 +223,23 @@ function App() {
                   <div style={{ background: '#f1f5f9', padding: '0.5rem', borderRadius: '0.5rem' }}>
                     <FileText size={20} color="var(--primary)" />
                   </div>
-                  {results?.find(r => r.memberId === member.id)?.success && (
-                    <CheckCircle2 size={20} color="var(--success)" />
-                  )}
+                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                    {results?.find(r => r.memberId === member.id)?.success && (
+                      <CheckCircle2 size={20} color="var(--success)" />
+                    )}
+                    <button 
+                      className={`btn ${selectedForCompare.includes(member.id) ? 'btn-primary' : ''}`}
+                      style={{ padding: '0.4rem', border: '1px solid var(--border)', background: selectedForCompare.includes(member.id) ? 'var(--primary)' : 'transparent' }}
+                      onClick={(e) => { e.stopPropagation(); toggleCompareMember(member.id); }}
+                      title="Select for Comparison"
+                    >
+                      <GitCompare size={16} color={selectedForCompare.includes(member.id) ? 'white' : 'var(--text-muted)'} />
+                    </button>
+                  </div>
                 </div>
+                {selectedForCompare.includes(member.id) && (
+                  <div className="compare-badge">{selectedForCompare.indexOf(member.id) + 1}</div>
+                )}
                 <h3 style={{ fontSize: '1.1rem', marginBottom: '0.5rem' }}>{member.id}</h3>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                   <span style={{ fontSize: '0.75rem', background: '#e2e8f0', padding: '0.2rem 0.5rem', borderRadius: '1rem', fontWeight: '600' }}>
@@ -216,6 +273,70 @@ function App() {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {/* Comparison Theater */}
+      {comparisonMode && (
+        <div className="comparison-theater">
+          <header className="theater-header">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
+              <button className="btn" style={{ padding: '0.5rem' }} onClick={() => setComparisonMode(false)}>
+                <X size={24} />
+              </button>
+              <h2 style={{ fontSize: '1.25rem' }}>Visual Comparison Theater</h2>
+              <div style={{ display: 'flex', background: '#f1f5f9', padding: '0.25rem', borderRadius: '0.75rem', gap: '0.25rem' }}>
+                <button 
+                  className="btn" 
+                  style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem', background: isSplitView ? 'white' : 'transparent', boxShadow: isSplitView ? 'var(--shadow-sm)' : 'none' }}
+                  onClick={() => setIsSplitView(true)}
+                >
+                  <Maximize2 size={14} /> Side-by-Side
+                </button>
+                <button 
+                  className="btn" 
+                  style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem', background: !isSplitView ? 'white' : 'transparent', boxShadow: !isSplitView ? 'var(--shadow-sm)' : 'none' }}
+                  onClick={() => setIsSplitView(false)}
+                >
+                  <Minimize2 size={14} /> Inline
+                </button>
+              </div>
+            </div>
+            <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+              Comparing <span style={{ color: 'var(--text-main)', fontWeight: '600' }}>{diffData.leftId}</span> vs <span style={{ color: 'var(--text-main)', fontWeight: '600' }}>{diffData.rightId}</span>
+            </div>
+          </header>
+          
+          <main className="theater-body">
+            <div className="diff-container">
+              {isSplitView && (
+                <div className="diff-header">
+                  <div>{diffData.leftId} (Base)</div>
+                  <div>{diffData.rightId} (Comparison)</div>
+                </div>
+              )}
+              <ReactDiffViewer 
+                oldValue={diffData.left} 
+                newValue={diffData.right} 
+                splitView={isSplitView}
+                useDarkTheme={false}
+                compareMethod="diffWords"
+                styles={{
+                  variables: {
+                    light: {
+                      diffViewerBackground: '#fff',
+                      addedBackground: '#e6ffec',
+                      addedColor: '#24292e',
+                      removedBackground: '#ffeef0',
+                      removedColor: '#24292e',
+                      wordAddedBackground: '#acf2bd',
+                      wordRemovedBackground: '#fdb8c0',
+                    }
+                  }
+                }}
+              />
+            </div>
+          </main>
         </div>
       )}
 
