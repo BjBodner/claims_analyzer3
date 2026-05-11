@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import axios from 'axios';
 import { 
   Search, 
@@ -7,15 +7,17 @@ import {
   CheckCircle2, 
   AlertCircle, 
   Loader2, 
-  Plus, 
   Layers,
-  ExternalLink,
   ChevronRight,
   ShieldCheck,
   GitCompare,
   X,
   Maximize2,
-  Minimize2
+  Minimize2,
+  Sparkles,
+  Languages,
+  BookOpen,
+  Lightbulb
 } from 'lucide-react';
 import ReactDiffViewer from 'react-diff-viewer-continued';
 
@@ -30,25 +32,43 @@ function App() {
   const [results, setResults] = useState(null);
   const [error, setError] = useState(null);
   
+  // Distilled status
+  const [distilledIds, setDistilledIds] = useState([]);
+
   // Comparison State
   const [comparisonMode, setComparisonMode] = useState(false);
   const [selectedForCompare, setSelectedForCompare] = useState([]); // Array of 2 member IDs
   const [diffData, setDiffData] = useState({ left: '', right: '', leftId: '', rightId: '' });
   const [isSplitView, setIsSplitView] = useState(true);
 
+  // AI Analysis State
+  const [aiAnalysis, setAiAnalysis] = useState(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState(null);
+  const [showTranslation, setShowTranslation] = useState(false);
+
+
+  const fetchDistilledIds = async (inputId) => {
+    try {
+      const res = await axios.get(`${API_BASE}/claims/${inputId}`);
+      setDistilledIds(Array.isArray(res.data) ? res.data : []);
+    } catch { setDistilledIds([]); }
+  };
+
   const handleSearch = async (e) => {
     e.preventDefault();
     if (!query) return;
-    
     setLoading(true);
     setError(null);
     setFamily(null);
     setSelectedMembers([]);
     setResults(null);
-
+    setDistilledIds([]);
+    setAiAnalysis(null);
     try {
       const response = await axios.get(`${API_BASE}/family/${query}`);
       setFamily(response.data);
+      await fetchDistilledIds(query);
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to fetch patent family');
     } finally {
@@ -64,7 +84,6 @@ function App() {
 
   const handleDistill = async () => {
     if (selectedMembers.length === 0) return;
-
     setDistilling(true);
     setResults(null);
     try {
@@ -73,10 +92,31 @@ function App() {
         memberIds: selectedMembers
       });
       setResults(response.data.results);
+      await fetchDistilledIds(query);
     } catch (err) {
       setError('Distillation failed. Please try again.');
     } finally {
       setDistilling(false);
+    }
+  };
+
+  const handleAnalyze = async () => {
+    setAiLoading(true);
+    setAiError(null);
+    setAiAnalysis(null);
+    setShowTranslation(false);
+    try {
+      const response = await axios.post(`${API_BASE}/analyze`, {
+        leftId: diffData.leftId,
+        rightId: diffData.rightId,
+        leftText: diffData.left,
+        rightText: diffData.right
+      });
+      setAiAnalysis(response.data);
+    } catch (err) {
+      setAiError(err.response?.data?.error || 'AI analysis failed.');
+    } finally {
+      setAiLoading(false);
     }
   };
 
@@ -92,6 +132,7 @@ function App() {
     if (selectedForCompare.length !== 2) return;
     
     setLoading(true);
+    setAiAnalysis(null); // Reset previous analysis
     try {
       const [leftId, rightId] = selectedForCompare;
       const [leftRes, rightRes] = await Promise.all([
@@ -112,6 +153,24 @@ function App() {
       setLoading(false);
     }
   };
+
+  const handleTranslate = async (memberId) => {
+    setLoading(true);
+    try {
+      const claimsRes = await axios.get(`${API_BASE}/claims/${query}/${memberId}`);
+      const response = await axios.post(`${API_BASE}/ai/translate`, {
+        content: claimsRes.data,
+        targetLang: 'English'
+      });
+      alert(`Translated Claims for ${memberId}:\n\n${response.data.translation}`);
+    } catch (err) {
+      setError('Translation failed. Ensure claims are distilled first.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+
 
   return (
     <div className="app-container">
@@ -219,13 +278,19 @@ function App() {
                   background: selectedMembers.includes(member.id) ? 'rgba(37, 99, 235, 0.05)' : 'var(--surface)'
                 }}
               >
+                {/* Distilled status ribbon */}
+                {distilledIds.includes(member.id) && (
+                  <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3px', background: 'linear-gradient(90deg, #10b981, #34d399)', borderRadius: '0.75rem 0.75rem 0 0' }} />
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
-                  <div style={{ background: '#f1f5f9', padding: '0.5rem', borderRadius: '0.5rem' }}>
-                    <FileText size={20} color="var(--primary)" />
+                  <div style={{ background: distilledIds.includes(member.id) ? '#d1fae5' : '#f1f5f9', padding: '0.5rem', borderRadius: '0.5rem', transition: 'background 0.3s' }}>
+                    <FileText size={20} color={distilledIds.includes(member.id) ? '#059669' : 'var(--primary)'} />
                   </div>
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    {results?.find(r => r.memberId === member.id)?.success && (
-                      <CheckCircle2 size={20} color="var(--success)" />
+                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                    {distilledIds.includes(member.id) ? (
+                      <span style={{ fontSize: '0.7rem', fontWeight: '700', background: '#d1fae5', color: '#059669', padding: '0.2rem 0.5rem', borderRadius: '1rem', letterSpacing: '0.05em' }}>DISTILLED</span>
+                    ) : (
+                      <span style={{ fontSize: '0.7rem', fontWeight: '600', background: '#f1f5f9', color: '#94a3b8', padding: '0.2rem 0.5rem', borderRadius: '1rem' }}>RAW</span>
                     )}
                     <button 
                       className={`btn ${selectedForCompare.includes(member.id) ? 'btn-primary' : ''}`}
@@ -234,6 +299,14 @@ function App() {
                       title="Select for Comparison"
                     >
                       <GitCompare size={16} color={selectedForCompare.includes(member.id) ? 'white' : 'var(--text-muted)'} />
+                    </button>
+                    <button 
+                      className="btn"
+                      style={{ padding: '0.4rem', border: '1px solid var(--border)', background: 'transparent' }}
+                      onClick={(e) => { e.stopPropagation(); handleTranslate(member.id); }}
+                      title="Translate to English"
+                    >
+                      <Languages size={16} color="var(--text-muted)" />
                     </button>
                   </div>
                 </div>
@@ -249,8 +322,8 @@ function App() {
                     {member.date}
                   </span>
                 </div>
-                <div style={{ marginTop: '1rem', fontSize: '0.85rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                   View Details <ChevronRight size={14} />
+                <div style={{ marginTop: '1rem', fontSize: '0.85rem', color: distilledIds.includes(member.id) ? '#059669' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                  {distilledIds.includes(member.id) ? <><CheckCircle2 size={14} /> Ready to compare</> : <>Distill to unlock <ChevronRight size={14} /></>}
                 </div>
               </div>
             ))}
@@ -302,39 +375,86 @@ function App() {
                 </button>
               </div>
             </div>
-            <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-              Comparing <span style={{ color: 'var(--text-main)', fontWeight: '600' }}>{diffData.leftId}</span> vs <span style={{ color: 'var(--text-main)', fontWeight: '600' }}>{diffData.rightId}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+              <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                Comparing <span style={{ color: 'var(--text-main)', fontWeight: '600' }}>{diffData.leftId}</span> vs <span style={{ color: 'var(--text-main)', fontWeight: '600' }}>{diffData.rightId}</span>
+              </div>
+              <button 
+                className="btn" 
+                style={{ background: 'linear-gradient(135deg, #4f46e5, #9333ea)', color: 'white', whiteSpace: 'nowrap' }}
+                onClick={handleAnalyze}
+                disabled={aiLoading}
+              >
+                {aiLoading ? <><Loader2 className="animate-spin" size={18} /> Analyzing...</> : <><Sparkles size={18} /> Analyze Strategy</>}
+              </button>
             </div>
           </header>
           
           <main className="theater-body">
-            <div className="diff-container">
-              {isSplitView && (
-                <div className="diff-header">
-                  <div>{diffData.leftId} (Base)</div>
-                  <div>{diffData.rightId} (Comparison)</div>
+            <div style={{ display: 'grid', gridTemplateColumns: aiAnalysis ? '1fr 400px' : '1fr', gap: '2rem', transition: 'all 0.3s' }}>
+              <div className="diff-container" style={{ height: 'fit-content' }}>
+                {isSplitView && (
+                  <div className="diff-header">
+                    <div>{diffData.leftId} (Base)</div>
+                    <div>{diffData.rightId} (Comparison)</div>
+                  </div>
+                )}
+                <ReactDiffViewer 
+                  oldValue={diffData.left} 
+                  newValue={diffData.right} 
+                  splitView={isSplitView}
+                  useDarkTheme={false}
+                  compareMethod="diffWords"
+                  styles={{
+                    variables: {
+                      light: {
+                        diffViewerBackground: '#fff',
+                        addedBackground: '#e6ffec',
+                        addedColor: '#24292e',
+                        removedBackground: '#ffeef0',
+                        removedColor: '#24292e',
+                        wordAddedBackground: '#acf2bd',
+                        wordRemovedBackground: '#fdb8c0',
+                      }
+                    }
+                  }}
+                />
+              </div>
+
+              {aiError && (
+                <div style={{ padding: '1rem', background: '#fef2f2', border: '1px solid #fee2e2', borderRadius: '0.75rem', color: '#b91c1c', fontSize: '0.85rem', display: 'flex', gap: '0.5rem' }}>
+                  <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} /> {aiError}
                 </div>
               )}
-              <ReactDiffViewer 
-                oldValue={diffData.left} 
-                newValue={diffData.right} 
-                splitView={isSplitView}
-                useDarkTheme={false}
-                compareMethod="diffWords"
-                styles={{
-                  variables: {
-                    light: {
-                      diffViewerBackground: '#fff',
-                      addedBackground: '#e6ffec',
-                      addedColor: '#24292e',
-                      removedBackground: '#ffeef0',
-                      removedColor: '#24292e',
-                      wordAddedBackground: '#acf2bd',
-                      wordRemovedBackground: '#fdb8c0',
-                    }
-                  }
-                }}
-              />
+              {aiAnalysis && (
+                <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', height: 'fit-content', position: 'sticky', top: '1rem' }}>
+                  <div className="glass-card" style={{ padding: '1.25rem', background: 'linear-gradient(135deg, #ede9fe, #ddd6fe)', border: '1px solid #c4b5fd' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem', fontWeight: '700', color: '#5b21b6', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      <BookOpen size={14} /> Summary of Changes
+                    </div>
+                    <p style={{ fontSize: '0.9rem', lineHeight: '1.6', color: '#3b0764', margin: 0 }}>{aiAnalysis.summary}</p>
+                  </div>
+                  <div className="glass-card" style={{ padding: '1.25rem', background: 'linear-gradient(135deg, #fef9c3, #fef08a)', border: '1px solid #fde047' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem', fontWeight: '700', color: '#854d0e', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      <Lightbulb size={14} /> Strategic Motivation
+                    </div>
+                    <p style={{ fontSize: '0.9rem', lineHeight: '1.6', color: '#713f12', margin: 0 }}>{aiAnalysis.strategy}</p>
+                  </div>
+                  {aiAnalysis.needsTranslation && (
+                    <div className="glass-card" style={{ padding: '1.25rem', background: 'linear-gradient(135deg, #ecfeff, #cffafe)', border: '1px solid #67e8f9' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: '700', color: '#164e63', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                          <Languages size={14} /> Translation ({aiAnalysis.detectedLanguage} → EN)
+                        </div>
+                        <button className="btn" style={{ fontSize: '0.75rem', padding: '0.2rem 0.6rem', border: '1px solid #67e8f9' }} onClick={() => setShowTranslation(v => !v)}>
+                          {showTranslation ? 'Hide' : 'Show'}
+                        </button>
+                      </div>
+                      {showTranslation && <p style={{ fontSize: '0.85rem', lineHeight: '1.6', color: '#164e63', margin: 0, whiteSpace: 'pre-wrap' }}>{aiAnalysis.translation}</p>}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </main>
         </div>
@@ -361,6 +481,30 @@ function App() {
         @keyframes spin {
           from { transform: rotate(0deg); }
           to { transform: rotate(360deg); }
+        }
+        .markdown-content h1, .markdown-content h2, .markdown-content h3 {
+          margin-top: 1.5rem;
+          margin-bottom: 0.75rem;
+          color: var(--text-main);
+        }
+        .markdown-content p {
+          margin-bottom: 1rem;
+          color: var(--text-muted);
+          line-height: 1.6;
+        }
+        .markdown-content ul {
+          margin-left: 1.5rem;
+          margin-bottom: 1rem;
+        }
+        .markdown-content li {
+          margin-bottom: 0.5rem;
+        }
+        .markdown-content blockquote {
+          border-left: 4px solid var(--primary);
+          padding-left: 1rem;
+          margin: 1.5rem 0;
+          font-style: italic;
+          color: var(--secondary);
         }
       `}} />
     </div>
