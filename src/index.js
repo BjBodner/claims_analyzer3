@@ -1,0 +1,51 @@
+const express = require('express');
+const cors = require('cors');
+require('dotenv').config();
+const { normalizePublicationNumber } = require('./utils/normalizer');
+const { getFamily, getClaims } = require('./services/epo-service');
+const { saveClaims } = require('./controllers/storage-controller');
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+const PORT = process.env.PORT || 3001;
+
+app.get('/api/family/:id', async (req, res) => {
+  console.log(`GET /api/family/${req.params.id}`);
+  try {
+    const normalized = normalizePublicationNumber(req.params.id);
+    if (!normalized) return res.status(400).json({ error: 'Invalid publication number' });
+    
+    const family = await getFamily(normalized.full);
+    res.json(family);
+  } catch (error) {
+    console.error('Family error:', error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/distill', async (req, res) => {
+  console.log(`POST /api/distill`, req.body);
+  const { inputId, memberIds } = req.body;
+  if (!inputId || !memberIds) return res.status(400).json({ error: 'Missing inputId or memberIds' });
+  
+  const results = [];
+
+  for (const memberId of memberIds) {
+    try {
+      const claims = await getClaims(memberId);
+      const filePath = await saveClaims(inputId, memberId, claims);
+      results.push({ memberId, success: true, path: filePath });
+    } catch (error) {
+      console.error(`Distill error for ${memberId}:`, error.message);
+      results.push({ memberId, success: false, error: error.message });
+    }
+  }
+
+  res.json({ results });
+});
+
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+});
