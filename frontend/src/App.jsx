@@ -106,13 +106,13 @@ function App() {
     setAiAnalysis(null);
     setShowTranslation(false);
     try {
-      const response = await axios.post(`${API_BASE}/analyze`, {
+      const response = await axios.post(`${API_BASE}/ai/analyze`, {
         leftId: diffData.leftId,
         rightId: diffData.rightId,
-        leftText: diffData.left,
-        rightText: diffData.right
+        leftContent: diffData.left,
+        rightContent: diffData.right
       });
-      setAiAnalysis(response.data);
+      setAiAnalysis(response.data.analysis);
     } catch (err) {
       setAiError(err.response?.data?.error || 'AI analysis failed.');
     } finally {
